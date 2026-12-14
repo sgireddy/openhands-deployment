@@ -20,6 +20,13 @@ or Trivy. Output images are tagged `:custom_base*` and pushed to
 
 ## agent-canvas hardening (2026-11-25, branch `upgrade/openhands-latest-safe-images`)
 
+> **Repeatable upgrade workflow:** the end-to-end procedure for bumping Canvas
+> to a new upstream version (discover → scan → bump pins → build → re-scan by
+> digest → publish multi-arch → update wiring) is captured as a repo skill at
+> `.agents/skills/agent-canvas-upgrade/`. It auto-loads on upgrade requests
+> (e.g. "test agent-canvas 1.54.x") and ships a `bump_canvas_version.sh` helper
+> that rewrites all pin sites. Use it rather than re-deriving the steps.
+
 Migration to the Agent Canvas stack ("Option B"). Canvas is an all-in-one image
 `ghcr.io/openhands/agent-canvas:1.45.0` (digest
 `sha256:4eb6d6fec924573783d424ee7b911b01eb1bd620cd8bb6e69fbc6b215599083a`,
