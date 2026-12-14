@@ -95,6 +95,7 @@ function Invoke-ComponentBuild {
             $outTag       = $env:OPENHANDS_OUT_TAG
             $dockerfile   = Join-Path $RepoRoot 'overlays/Dockerfile.openhands'
             $pipUpgrades  = $env:PIP_UPGRADES_OPENHANDS
+            $extraBuildArgs = $env:BUILD_ARGS_OPENHANDS
         }
         'agent-server' {
             $baseImage    = $env:AGENT_SERVER_BASE_IMAGE
@@ -103,6 +104,7 @@ function Invoke-ComponentBuild {
             $outTag       = $env:AGENT_SERVER_OUT_TAG
             $dockerfile   = Join-Path $RepoRoot 'overlays/Dockerfile.agent-server'
             $pipUpgrades  = $env:PIP_UPGRADES_AGENT_SERVER
+            $extraBuildArgs = $env:BUILD_ARGS_AGENT_SERVER
         }
         'agent-canvas' {
             $baseImage    = $env:AGENT_CANVAS_BASE_IMAGE
@@ -111,6 +113,7 @@ function Invoke-ComponentBuild {
             $outTag       = $env:AGENT_CANVAS_OUT_TAG
             $dockerfile   = Join-Path $RepoRoot 'overlays/Dockerfile.agent-canvas'
             $pipUpgrades  = $env:PIP_UPGRADES_AGENT_CANVAS
+            $extraBuildArgs = $env:BUILD_ARGS_AGENT_CANVAS
         }
     }
     $upstream = "${baseImage}:${baseTag}"
@@ -142,10 +145,20 @@ function Invoke-ComponentBuild {
     # 3. overlay build. Pipe to Out-Host so the user sees streaming output,
     # WITHOUT it leaking into our function's return value.
     Log-Hdr ("[{0}] building overlay -> {1}" -f $Comp, $hardened)
+    # $extraBuildArgs is an optional space-separated list of KEY=VALUE pairs
+    # (e.g. "STRIP_BUILD_TOOLCHAIN=1") expanded into extra --build-arg flags.
+    $extraArgs = @()
+    if ($extraBuildArgs) {
+        foreach ($kv in ($extraBuildArgs -split '\s+' | Where-Object { $_ })) {
+            $extraArgs += '--build-arg'; $extraArgs += $kv
+        }
+        Log-Info ("[{0}] extra build-args: {1}" -f $Comp, $extraBuildArgs)
+    }
     & docker build `
         -f $dockerfile `
         --build-arg "BASE_IMAGE=$upstream" `
         --build-arg "PIP_UPGRADES=$pipUpgrades" `
+        @extraArgs `
         --no-cache `
         -t $hardened `
         $RepoRoot 2>&1 | Out-Host

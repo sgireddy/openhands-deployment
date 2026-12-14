@@ -102,6 +102,11 @@ load_env() {
     : "${PIP_UPGRADES_OPENHANDS:=}"
     : "${PIP_UPGRADES_AGENT_SERVER:=}"
     : "${PIP_UPGRADES_AGENT_CANVAS:=}"
+    : "${BUILD_ARGS_OPENHANDS:=}"
+    : "${BUILD_ARGS_AGENT_SERVER:=}"
+    # Canvas default: strip the C toolchain to drop the two unfixable
+    # linux-libc-dev kernel-header Criticals (3C -> 1C). See .env.example.
+    : "${BUILD_ARGS_AGENT_CANVAS:=STRIP_BUILD_TOOLCHAIN=1}"
 }
 
 # --- pre-flight -------------------------------------------------------------

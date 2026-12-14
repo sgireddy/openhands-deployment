@@ -78,10 +78,11 @@ report_drift
 #   2  policy violation
 build_component() {
     local comp="$1"
-    local base_image base_tag out_image out_tag dockerfile pip_upgrades
+    local base_image base_tag out_image out_tag dockerfile pip_upgrades extra_build_args=""
 
     case "$comp" in
         openhands)
+            extra_build_args="$BUILD_ARGS_OPENHANDS"
             base_image="$OPENHANDS_BASE_IMAGE"
             base_tag="$OPENHANDS_BASE_TAG"
             out_image="$OPENHANDS_OUT_IMAGE"
@@ -89,6 +90,7 @@ build_component() {
             dockerfile="overlays/Dockerfile.openhands"
             pip_upgrades="$PIP_UPGRADES_OPENHANDS" ;;
         agent-server)
+            extra_build_args="$BUILD_ARGS_AGENT_SERVER"
             base_image="$AGENT_SERVER_BASE_IMAGE"
             base_tag="$AGENT_SERVER_BASE_TAG"
             out_image="$AGENT_SERVER_OUT_IMAGE"
@@ -96,6 +98,7 @@ build_component() {
             dockerfile="overlays/Dockerfile.agent-server"
             pip_upgrades="$PIP_UPGRADES_AGENT_SERVER" ;;
         agent-canvas)
+            extra_build_args="$BUILD_ARGS_AGENT_CANVAS"
             base_image="$AGENT_CANVAS_BASE_IMAGE"
             base_tag="$AGENT_CANVAS_BASE_TAG"
             out_image="$AGENT_CANVAS_OUT_IMAGE"
@@ -133,10 +136,17 @@ build_component() {
 
     # 3. overlay build
     hdr "[$comp] building overlay → $hardened"
+    # extra_build_args is an optional space-separated list of KEY=VALUE pairs
+    # (e.g. "STRIP_BUILD_TOOLCHAIN=1") expanded into additional --build-arg flags.
+    local -a extra_args=()
+    local kv
+    for kv in $extra_build_args; do extra_args+=(--build-arg "$kv"); done
+    [ ${#extra_args[@]} -gt 0 ] && log "[$comp] extra build-args: $extra_build_args"
     if ! docker build \
             -f "$REPO_ROOT/$dockerfile" \
             --build-arg "BASE_IMAGE=$upstream" \
             --build-arg "PIP_UPGRADES=$pip_upgrades" \
+            "${extra_args[@]}" \
             --no-cache \
             -t "$hardened" \
             "$REPO_ROOT"; then

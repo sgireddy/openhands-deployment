@@ -59,7 +59,7 @@ function global:Load-Env {
         AGENT_SERVER_BASE_IMAGE  = 'ghcr.io/openhands/agent-server'
         AGENT_SERVER_BASE_TAG    = '1.19.0-python'
         AGENT_CANVAS_BASE_IMAGE  = 'ghcr.io/openhands/agent-canvas'
-        AGENT_CANVAS_BASE_TAG    = '1.45.0'
+        AGENT_CANVAS_BASE_TAG    = '1.54.0'
         OPENHANDS_OUT_IMAGE      = 'openhands'
         OPENHANDS_OUT_TAG        = 'custom_base'
         AGENT_SERVER_OUT_IMAGE   = 'agent-server'
@@ -71,6 +71,11 @@ function global:Load-Env {
         PIP_UPGRADES_OPENHANDS   = ''
         PIP_UPGRADES_AGENT_SERVER = ''
         PIP_UPGRADES_AGENT_CANVAS = ''
+        BUILD_ARGS_OPENHANDS     = ''
+        BUILD_ARGS_AGENT_SERVER  = ''
+        # Canvas default: strip the C toolchain to drop the two unfixable
+        # linux-libc-dev kernel-header Criticals (3C -> 1C). See .env.example.
+        BUILD_ARGS_AGENT_CANVAS  = 'STRIP_BUILD_TOOLCHAIN=1'
     }
     foreach ($k in $defaults.Keys) {
         if (-not (Test-Path -LiteralPath ("Env:{0}" -f $k)) -or
