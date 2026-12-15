@@ -11,10 +11,23 @@ OpenHands app (frontend + automation + a bundled agent-server behind one
 ingress on `:8000`). Its image is `FROM ghcr.io/openhands/agent-server`, so the
 overlay `overlays/Dockerfile.agent-canvas` mirrors the agent-server hardening.
 
-The baseline reference is the 1.45.0 release (bundled agent-server 1.63.1),
-hardened to **1 CRITICAL** (the accepted unfixable `libxml2 CVE-2026-6653`
-browser floor). Use that as the known-good target when validating a new version
-such as 1.54.x.
+The current known-good target is the **1.54.0** release (bundled agent-server
+1.69.0), published as `sgireddy/agent-canvas:custom_base-browser-1.54.0` at
+**1 CRITICAL** (the accepted unfixable `libxml2 CVE-2026-6653` browser floor).
+
+**Watch the Critical FLOOR per base — it drifts with upstream.** Each newer
+Debian base can introduce fresh unfixable CVEs that the previous version lacked.
+On 1.54.0 (Debian 13.8) the stock image has 4 Criticals: libxml2 (unfixable
+browser floor) + three `linux-libc-dev` kernel-header CVEs. Of those,
+CVE-2026-139281 is FIXABLE (the overlay's apt live-mirror upgrade bumps
+linux-libc-dev to 6.12.121-1 and clears it), but CVE-2026-143060 /
+CVE-2026-145924 have no Debian fix. Since `linux-libc-dev` is kernel HEADERS
+only (not runtime-exploitable in a container), the choice is: accept them
+(3 Critical, keep the C toolchain) or set `STRIP_BUILD_TOOLCHAIN=1` to purge the
+toolchain and reach 1 Critical. The published 1.54.0 took **Option B** — the
+canvas build now defaults to `BUILD_ARGS_AGENT_CANVAS=STRIP_BUILD_TOOLCHAIN=1`
+(wired through `scripts/build.*` + `scripts/lib.*`). Trade-off: no in-sandbox
+compilation of native code; prebuilt wheels and existing binaries still work.
 
 ## When to use
 
