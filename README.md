@@ -405,8 +405,11 @@ independent of the classic `docker-compose.yml` above — bringing Canvas up doe
 
 ```bash
 # 1. Pull (or build) the hardened Canvas image.
-docker pull sgireddy/agent-canvas:custom_base-browser-1.45.0
+docker pull sgireddy/agent-canvas:custom_base-browser-1.54.0
 #   …or build locally: ./scripts/build.sh agent-canvas
+#   (the canvas build defaults to STRIP_BUILD_TOOLCHAIN=1 → 1 Critical, the
+#    unfixable libxml2 browser floor; clear BUILD_ARGS_AGENT_CANVAS to keep the
+#    in-sandbox C toolchain and accept 3 Critical.)
 
 # 2. Set the Canvas knobs in .env (at minimum a backend key):
 #      LOCAL_BACKEND_API_KEY=$(openssl rand -hex 32)

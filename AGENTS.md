@@ -18,33 +18,45 @@ top of an upstream maintainer-published base, then is scanned by Scout
 or Trivy. Output images are tagged `:custom_base*` and pushed to
 `docker.io/sgireddy/{openhands,agent-server,agent-canvas}`.
 
-## agent-canvas hardening (2026-11-25, branch `upgrade/openhands-latest-safe-images`)
+## agent-canvas hardening (updated 2026-11-24: upgraded to 1.54.0, Option B)
+
+> **Repeatable upgrade workflow:** the end-to-end procedure for bumping Canvas
+> to a new upstream version (discover → scan → bump pins → build → re-scan by
+> digest → publish multi-arch → update wiring) is captured as a repo skill at
+> `.agents/skills/agent-canvas-upgrade/`. It auto-loads on upgrade requests
+> (e.g. "test agent-canvas 1.54.x") and ships a `bump_canvas_version.sh` helper
+> that rewrites all pin sites. Use it rather than re-deriving the steps.
 
 Migration to the Agent Canvas stack ("Option B"). Canvas is an all-in-one image
-`ghcr.io/openhands/agent-canvas:1.45.0` (digest
-`sha256:4eb6d6fec924573783d424ee7b911b01eb1bd620cd8bb6e69fbc6b215599083a`,
-multi-arch) that bundles **agent-server/SDK 1.63.1** + **automation 1.35.0** +
-the React frontend. Its Dockerfile final stage is `FROM ${AGENT_SERVER_IMAGE}`,
-runs as USER **openhands**, uses **system Python** (`/usr/local/lib/python3.13`,
-NO `/usr/local/venv`), a single uv at `/usr/bin/uv` (0.13.7), and EXPOSE 8000
-with `ENTRYPOINT tini -- /opt/agent-canvas/entrypoint.sh`.
+`ghcr.io/openhands/agent-canvas:1.54.0` (digest
+`sha256:c7ef232b8084c18e211969e050ea32c5345312c65291731330b2845bda7054c4`,
+multi-arch) that bundles **agent-server/SDK 1.69.0** + the React frontend. Its
+Dockerfile final stage is `FROM ${AGENT_SERVER_IMAGE}`, runs as USER
+**openhands**, uses **system Python** (`/usr/local/lib/python3.13`, NO
+`/usr/local/venv`), a single uv at `/usr/bin/uv` (0.13.7), and EXPOSE 8000 with
+`ENTRYPOINT tini -- /opt/agent-canvas/entrypoint.sh`. (1.54.0 is the newest
+published semver tag as of 2026-11-24; 1.55.0 did not yet exist.)
 
-### Stock Trivy picture = very clean (only the browser stack)
+### Stock Trivy picture (Debian 13.8) = 4 CRITICAL
 
-`trivy image --severity CRITICAL --pkg-types os,library` on stock 1.45.0 = **5
-CRITICAL**, ALL browser-related:
-- `chromium` / `chromium-common` CVE-2026-118333 + CVE-2026-118337 (4 rows),
-  **FIXED** in `156.0.8078.108-1~deb13u1` — cleared by the overlay's apt-upgrade
-  once the frozen Debian snapshot (`20261114T000000Z`) is repointed to live
-  `security.debian.org`.
+`trivy image --severity CRITICAL --pkg-types os,library` on stock 1.54.0 = **4
+CRITICAL** (the chromium CVEs that affected 1.45.0 are already patched in this
+newer base):
 - `libxml2` CVE-2026-6653 — **NO FIX** (a Chromium dep, DoS-only). The accepted
   **floor** for any browser-capable image (same as agent-server's
   `custom_base-browser`).
+- `linux-libc-dev` CVE-2026-139281 (netfilter IPv6 firewall bypass, 9.1) —
+  **FIXED** in `6.12.121-1`; cleared by the overlay's apt live-mirror upgrade
+  (stock ships `6.12.118-1` from the frozen snapshot). This is the exact CVE a
+  bare agent-server 1.68.0-python scan also flags; building through the overlay
+  fixes it.
+- `linux-libc-dev` CVE-2026-143060 + CVE-2026-145924 — **NO FIX** in any Debian
+  suite. Kernel HEADERS only (no running kernel in a container → not runtime-
+  exploitable). Removable only by purging the C toolchain (see Option B below).
 
-The Python stack is ALREADY fully patched in 1.45.0 (litellm **1.108.16**,
-certifi **2026.11.20**, anyio **4.16.0**, Authlib **1.9.10**, PyJWT 2.15.1,
-pillow 13.0.0, lxml 6.1.3, pip 26.2.2) → 0 Python Criticals, so
-`PIP_UPGRADES_AGENT_CANVAS` defaults EMPTY.
+The Python stack is ALREADY fully patched in 1.54.0 (litellm **1.108.30**,
+certifi **2026.11.20**) → 0 Python Criticals, so `PIP_UPGRADES_AGENT_CANVAS`
+defaults EMPTY.
 
 ### Overlay `overlays/Dockerfile.agent-canvas`
 
@@ -54,31 +66,45 @@ bundled npm/node CVE fixes, optional STRIP_* toggles). Canvas adaptations:
 USER root to patch → **USER openhands** restored at end; inherited tini
 ENTRYPOINT preserved; no venv branch exercised.
 
-Default build is **browser-capable** (`custom_base-browser`): apt-upgrade clears
-the 4 chromium CVEs, leaving the 1 unfixable libxml2 (accepted). Set
-`--build-arg STRIP_BROWSER_TOOLS=1` for a literal **Critical=0** image (purges
-chromium + XFCE/GTK + libxml2; the in-sandbox browser tool then hard-fails).
+### Option B chosen: STRIP_BUILD_TOOLCHAIN is the canvas build DEFAULT
 
-### Verified build (arm64, --load, local Trivy 2026-11-25)
+The two unfixable `linux-libc-dev` kernel-header Criticals cannot be cleared by
+apt, so the user chose to purge the C/C++ build toolchain. The canvas overlay's
+`ARG STRIP_BUILD_TOOLCHAIN` is now wired ON by default via a new
+`BUILD_ARGS_<COMPONENT>` passthrough (space-separated `KEY=VALUE` → extra
+`--build-arg` flags) in `scripts/build.{sh,ps1}`, defaulted in
+`scripts/lib.{sh,ps1}` and documented in `.env.example`
+(`BUILD_ARGS_AGENT_CANVAS=STRIP_BUILD_TOOLCHAIN=1`; the openhands/agent-server
+defaults are empty). This purges `linux-libc-dev` + the cascade
+(`build-essential gcc g++ libc6-dev libstdc++-14-dev make dpkg-dev` + binutils/
+sanitizers) → browser-capable canvas drops **3 CRITICAL → 1** (only the
+unfixable libxml2). KEPT: `libstdc++6`/`libgcc-s1` RUNTIME libs and
+python/node/uv/chromium/git — so prebuilt wheels and existing binaries still
+work; only in-sandbox compilation of native code is lost. Clear
+`BUILD_ARGS_AGENT_CANVAS` to keep the toolchain and accept 3 Critical.
+`STRIP_BROWSER_TOOLS=1` is still available for a literal Critical=0 image (also
+removes chromium + libxml2; the in-sandbox browser tool then hard-fails).
 
-`agent-canvas:custom_base-browser-1.45.0` → Trivy CRITICAL **5 → 1** (only
-libxml2 CVE-2026-6653, unfixable/accepted). In-image: chromium
-156.0.8078.108-1~deb13u1, **0 emSign** in OS store AND certifi cacert, uv on
-UV_NATIVE_TLS, npm 12.2.1, shell-quote 1.12.0.
+### Verified build + PUBLISHED multi-arch (2026-11-24)
 
-**PUBLISHED multi-arch 2026-11-25** (amd64+arm64, `--provenance=false`) to
-`docker.io/sgireddy/agent-canvas`, tags `custom_base-browser-1.45.0` and dated
-`custom_base-browser-1.45.0-2026-11-25`:
-- manifest list `sha256:9c85c1dded71a27947adb78816506e2386f742f45f8a5ba8a138fd47ad86d52e`
-- amd64 `sha256:f476a8d2e38abaebf708d657ee258dc67f236a63ac0c4897aad9c5afe164eb7c`
-- arm64 `sha256:e13bd9a9f252ca75e5669e9e0b6a68b7c6d29d63efb52156cd486b52b8518b88`
+Built via the Apple-Silicon `ohpush` buildx builder with
+`STRIP_BUILD_TOOLCHAIN=1`, `--provenance=false`, pushed to
+`docker.io/sgireddy/agent-canvas` tag `custom_base-browser-1.54.0`:
+- manifest list `sha256:9757893fbf5e5145185e3e0d6a9ea6da2609078ee2ae485139ab0bc6844a2976`
+- amd64 `sha256:e479b14da41155d983838745950ecbc2db39a0a5ba41fb6148fd231463b1eb4a`
+- arm64 `sha256:fa317a4858a1e5441779da298776615454cc412c99c9ec92185feb7446dc88cf`
 
 Registry Trivy re-scan BY DIGEST confirmed **1 CRITICAL on BOTH arches** (the
-accepted libxml2 only).
+accepted libxml2 only). In-image: toolchain gone (`gcc`/`make`/`linux-libc-dev`
+absent), `libstdc++6`/`libgcc-s1` kept, agent-server 1.69.0, chromium
+156.0.8078.149, **0 emSign** in OS store AND certifi cacert, uv 0.13.7 on
+UV_NATIVE_TLS, npm 12.2.1, shell-quote 1.12.0. `examples/oh-canvas.sh` pins this
+published manifest-list digest.
 
 Wired as a first-class build component: `AGENT_CANVAS_{BASE,OUT}_{IMAGE,TAG}` +
-`PIP_UPGRADES_AGENT_CANVAS` in `.env.example`/`lib.sh`/`lib.ps1`;
-`build.sh`/`build.ps1` accept `agent-canvas` and include it in the default set.
+`PIP_UPGRADES_AGENT_CANVAS` + `BUILD_ARGS_AGENT_CANVAS` in
+`.env.example`/`lib.sh`/`lib.ps1`; `build.sh`/`build.ps1` accept `agent-canvas`
+and include it in the default set.
 
 ### Canvas runtime facts (for the self-host cutover)
 
@@ -800,6 +826,11 @@ when the scan gate is run with fixed-only filtering; keep the default
 | `sgireddy/agent-server:custom_base-slim-1.19.1`  | `844840c105c8…`             | (alias of slim)                                      |
 | `sgireddy/agent-server:custom_base-slim-0c-1.33.0` | `3eadbc3f6c8d…`           | 0-Critical, emSign-clean; **version-matched to app 1.10.0's bundled agent-server 1.33.0** (avoids ConversationInfo schema skew). NO Chromium — browser tool fails. |
 | `sgireddy/agent-server:custom_base-browser-1.33.0` | *(pending first push)*    | **Keeps Chromium** (browser tool works); strips only VNC/noVNC/XFCE + DinD + toolchain. 1 Critical: libxml2 CVE-2026-6653 (unfixable DoS, a Chromium dep). version-matched to app 1.33.0. |
+| `sgireddy/agent-canvas:custom_base-browser-1.54.0` | `9757893fbf5e…`           | **Latest canvas (1.54.0, agent-server 1.69.0).** Browser-capable + STRIP_BUILD_TOOLCHAIN (Option B). 1 Critical: libxml2 CVE-2026-6653 (unfixable browser floor). emSign-clean. multi-arch. |
+
+Per-arch digests for `agent-canvas:custom_base-browser-1.54.0` (`9757893fbf5e…`):
+- `linux/amd64` → `sha256:e479b14da411…`
+- `linux/arm64` → `sha256:fa317a4858a1…`
 
 Per-arch digests for `custom_base-slim-0c-1.33.0` (`3eadbc3f6c8d…`):
 - `linux/amd64` → `sha256:74d1c41f7946…`

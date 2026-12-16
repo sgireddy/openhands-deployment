@@ -22,31 +22,38 @@
 #   - the ENTRYPOINT (tini -> /opt/agent-canvas/entrypoint.sh) is INHERITED and
 #     must not be overridden.
 #
-# Critical-CVE picture on the stock ghcr.io/openhands/agent-canvas:1.45.0
-# (Trivy, os+library): 5 CRITICAL, all in the browser stack —
-#   - chromium / chromium-common  CVE-2026-118333 / CVE-2026-118337  (FIXED in
-#     156.0.8078.108-1~deb13u1): cleared by the apt-get upgrade below once the
-#     frozen Debian snapshot is repointed to the live security mirror.
+# Critical-CVE picture on the stock ghcr.io/openhands/agent-canvas:1.54.0
+# (Trivy, os+library, Debian 13.8): 4 CRITICAL —
 #   - libxml2  CVE-2026-6653  (NO FIX): a Chromium dependency, DoS-only. This is
 #     the accepted "floor" for any browser-capable image (same policy as the
 #     agent-server `custom_base-browser` variant). It disappears only if you
-#     drop the browser tool with STRIP_BROWSER_TOOLS=1 (then Critical = 0).
+#     drop the browser tool with STRIP_BROWSER_TOOLS=1.
+#   - linux-libc-dev  CVE-2026-139281 (FIXED in 6.12.121-1): cleared by the
+#     apt-get upgrade below once the frozen Debian snapshot is repointed to the
+#     live security mirror.
+#   - linux-libc-dev  CVE-2026-143060 / CVE-2026-145924 (NO FIX): kernel HEADERS
+#     only — there is no running kernel in the image (containers use the host
+#     kernel), so these compile-time .h definitions are not runtime-exploitable.
+#     Accepted exception, consistent with the agent-server policy in AGENTS.md.
+#     Removable only by purging the C toolchain (STRIP_BUILD_TOOLCHAIN), which
+#     the sandbox needs for runtime C-extension builds — kept by default.
+#   (The chromium CVEs that affected 1.45.0 are already patched in this base.)
 #
 # Build (browser-capable, the default — 1 accepted unfixable libxml2):
 #   docker build -f overlays/Dockerfile.agent-canvas \
-#       --build-arg BASE_IMAGE=ghcr.io/openhands/agent-canvas:1.45.0 \
+#       --build-arg BASE_IMAGE=ghcr.io/openhands/agent-canvas:1.54.0 \
 #       -t agent-canvas:custom_base .
 #
 # Build (literal Critical=0, no in-sandbox browser tool):
 #   docker build -f overlays/Dockerfile.agent-canvas \
-#       --build-arg BASE_IMAGE=ghcr.io/openhands/agent-canvas:1.45.0 \
+#       --build-arg BASE_IMAGE=ghcr.io/openhands/agent-canvas:1.54.0 \
 #       --build-arg STRIP_BROWSER_TOOLS=1 \
 #       -t agent-canvas:custom_base-slim .
 
 # Pin by DIGEST (not a floating tag) for reproducible, tamper-evident builds.
-# This digest is ghcr.io/openhands/agent-canvas:1.45.0 (multi-arch manifest
+# This digest is ghcr.io/openhands/agent-canvas:1.54.0 (multi-arch manifest
 # list). Override BASE_IMAGE to bump; re-pin the digest when you do.
-ARG BASE_IMAGE=ghcr.io/openhands/agent-canvas:1.45.0@sha256:4eb6d6fec924573783d424ee7b911b01eb1bd620cd8bb6e69fbc6b215599083a
+ARG BASE_IMAGE=ghcr.io/openhands/agent-canvas:1.54.0@sha256:c7ef232b8084c18e211969e050ea32c5345312c65291731330b2845bda7054c4
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE

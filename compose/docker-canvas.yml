@@ -13,7 +13,7 @@
 # Usage:
 #   cd ..                         # repo root, where .env lives
 #   # ensure the hardened image is present (built via scripts/build.sh agent-canvas
-#   # or pulled: docker pull sgireddy/agent-canvas:custom_base-browser-1.45.0)
+#   # or pulled: docker pull sgireddy/agent-canvas:custom_base-browser-1.54.0)
 #   docker compose -f compose/docker-canvas.yml --env-file .env up -d
 #   # → http://127.0.0.1:${CANVAS_HOST_PORT:-3000}/canvas
 #
@@ -24,7 +24,7 @@
 
 services:
   agent-canvas:
-    image: ${CANVAS_IMAGE:-sgireddy/agent-canvas:custom_base-browser-1.45.0}
+    image: ${CANVAS_IMAGE:-sgireddy/agent-canvas:custom_base-browser-1.54.0}
     container_name: agent-canvas
     # Prefer the locally-built/pulled hardened image; never silently refetch a
     # floating tag. Set CANVAS_PULL_POLICY=always to force a pull.

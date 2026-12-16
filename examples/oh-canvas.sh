@@ -39,7 +39,7 @@ CONTAINER_NAME="agent-canvas"
 # the OS store + certifi; uv on native TLS. Bundles agent-server/SDK 1.63.1.
 # For a literal Critical=0 image (no in-sandbox browser tool), rebuild the
 # overlay with STRIP_BROWSER_TOOLS=1.
-IMAGE="docker.io/sgireddy/agent-canvas:custom_base-browser-1.45.0@sha256:9c85c1dded71a27947adb78816506e2386f742f45f8a5ba8a138fd47ad86d52e"
+IMAGE="docker.io/sgireddy/agent-canvas:custom_base-browser-1.54.0@sha256:9757893fbf5e5145185e3e0d6a9ea6da2609078ee2ae485139ab0bc6844a2976"
 
 SCRIPT_DIR="${0:a:h}"
 DATA_DIR="$SCRIPT_DIR/canvas-data"
