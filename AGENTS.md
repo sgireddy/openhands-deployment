@@ -18,6 +18,40 @@ top of an upstream maintainer-published base, then is scanned by Scout
 or Trivy. Output images are tagged `:custom_base*` and pushed to
 `docker.io/sgireddy/{openhands,agent-server,agent-canvas}`.
 
+## agent-canvas FROM-SOURCE test build (branch `customize/canvas-integrations-1.54.0`)
+
+Goal: ship a hardened canvas image built from a CUSTOMIZED canvas source (the
+`sgireddy/OpenHands` fork, branch `customization-release_1.54.0`, which ungates
+**Integrations** + **Connect-Repo** for the LOCAL backend) WITHOUT touching the
+published production `custom_base-browser-1.54.0` tag.
+
+Two-stage build, wired in `scripts/build-canvas-from-source.{sh,ps1}` (sh/ps1
+parity; config in `.env` `CANVAS_SRC_*` / `CANVAS_TEST_OUT`):
+
+1. **Stage 1** — `docker buildx build -f <fork>/docker/Dockerfile` builds the
+   canvas image from the fork's modified TypeScript (frontend compiled from
+   source). `AGENT_SERVER_IMAGE` / `AGENT_SERVER_VERSION` / `AUTOMATION_VERSION`
+   are read from the checkout's `config/defaults.json` (1.54.0 → agent-server
+   **1.71.1**, automation **1.41.1**). Pushed as the throwaway intermediate
+   `…-integrations-src`.
+2. **Stage 2** — `overlays/Dockerfile.agent-canvas` with `BASE_IMAGE` pointed at
+   the stage-1 intermediate. SAME CVE flow as the published 1.54.0 overlay:
+   apt live-mirror repoint, emSign/eMudhra family strip (OS store + certifi +
+   pip-vendored), uv `UV_NATIVE_TLS`, Option-B `STRIP_BUILD_TOOLCHAIN=1`.
+   `POLICY_MAX_CRITICAL=0`. Pushed to the DISTINCT test tag
+   **`sgireddy/agent-canvas:custom_base-browser-1.54.0-integrations-test`**.
+
+Both stages `--provenance=false`, multi-arch (amd64+arm64). Re-scan BY DIGEST
+from the registry on BOTH arches; accept only the libxml2 browser floor
+(CVE-2026-6653). Run the test tag side-by-side with production via
+`examples/oh-canvas-integrations-test.sh` (own container, port 8005, reuses the
+existing state volume). This is a TEST artifact; it does not replace
+`examples/oh-canvas.sh`'s production pin.
+
+Docker is required and runs on the host that owns the daemon + registry login
+(agent writes the recipe; operator runs the paste-able block — see "How the
+user prefers to operate").
+
 ## agent-canvas hardening (updated 2026-11-24: upgraded to 1.54.0, Option B)
 
 > **Repeatable upgrade workflow:** the end-to-end procedure for bumping Canvas
