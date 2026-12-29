@@ -30,6 +30,9 @@ data/
 # when DEPLOY_HOME is overridden to point inside the tree.
 openhands-*/
 openhands-*.pid
+# Exception: committed agent skills under .agents/skills/ are source, never
+# runtime data — re-include them even if named `openhands-*`.
+!.agents/skills/openhands-*/
 
 # --- legacy in-repo paths (pre-default-relocation; kept defensively) -------
 examples/openhands-data/
